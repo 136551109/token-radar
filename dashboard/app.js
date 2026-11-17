@@ -130,6 +130,15 @@
       return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.category || '—') + '</td><td class="num">' + fmt(p.tvl_usd) + '</td><td class="num">' + fmt(p.mcap_usd) + '</td><td class="num">' + p.multiple.toFixed(2) + '×</td></tr>';
     }).join('') + '</tbody></table>';
 
+  // Shareable views: ?cat=Lending&chain=Ethereum&watch=1&q=morpho presets the
+  // filters, and #<slug> opens that protocol's detail view.
+  var params = new URLSearchParams(window.location.search);
+  if (params.get('q')) el('q').value = params.get('q');
+  if (params.get('cat')) el('cat').value = params.get('cat');
+  if (params.get('chain')) el('chain').value = params.get('chain');
+  if (params.get('sort')) el('sort').value = params.get('sort');
+  if (params.get('watch')) el('watchOnly').checked = true;
+
   ['q', 'cat', 'chain', 'sort', 'watchOnly'].forEach(function (id) {
     el(id).addEventListener('input', render);
     el(id).addEventListener('change', render);
@@ -137,5 +146,8 @@
   render();
 
   var hash = window.location.hash.replace(/^#/, '');
-  if (hash && bySlug[hash]) openDetail(hash, false);
+  if (hash && bySlug[hash]) {
+    openDetail(hash, false);
+    el('detail').scrollIntoView();
+  }
 })();

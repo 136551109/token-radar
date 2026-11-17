@@ -43,7 +43,7 @@ tbody tr:hover { background: var(--panel); }
 .pos { color: var(--accent); } .neg { color: var(--bad); }
 .implied { color: var(--accent); font-weight: 700; }
 .view { color: var(--accent); white-space: nowrap; }
-.detail { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 20px 22px; margin: 18px 0; }
+.detail { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 20px 22px; margin: 18px 0; scroll-margin-top: 76px; }
 .detail.hidden { display: none; }
 .detail h2 { margin: 0 0 2px; font-size: 24px; }
 .detail .meta { color: var(--dim); margin-bottom: 12px; }
