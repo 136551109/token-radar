@@ -42,6 +42,10 @@ tbody tr:hover { background: var(--panel); }
 .badge { display: inline-block; background: #3a2f10; color: var(--accent2); border: 1px solid #6b5716; font-size: 11px; border-radius: 20px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
 .pos { color: var(--accent); } .neg { color: var(--bad); }
 .implied { color: var(--accent); font-weight: 700; }
+.range { color: var(--dim); font-family: var(--mono); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.conf { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.conf-high { color: var(--accent); } .conf-medium { color: #a3e635; }
+.conf-low { color: var(--accent2); } .conf-none { color: var(--bad); }
 .view { color: var(--accent); white-space: nowrap; }
 .detail { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 20px 22px; margin: 18px 0; scroll-margin-top: 76px; }
 .detail.hidden { display: none; }

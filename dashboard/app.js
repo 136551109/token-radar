@@ -40,10 +40,13 @@
   ].map(function (s) { return '<div class="stat"><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('');
 
   // The model, stated on the page exactly as lib/model.ts runs it.
+  var sc = DATA.self_check;
   el('model').innerHTML =
     '<h2>How the implied value is priced — model ' + esc(DATA.model_version) + '</h2>' +
     '<p>Each category is priced by its own traded peers: <code>peer ×</code> is the median market-cap / TVL of protocols in the same category whose token already trades, shrunk toward the global median (' + DATA.global_median_multiple.toFixed(3) + '×) with a weight of 10, so a one-peer category cannot dominate, and capped at 0.04–1.50×.</p>' +
     '<p><code>implied = TVL × peer × × (1 + clamp(7d, −50, +100) × 0.35) × (0.75 + 0.25 × age/3y) × (1 + 2% per extra chain, max +10%)</code></p>' +
+    '<p>Every row also carries a <b>range</b>: the same formula run at the category’s first- and third-quartile peer multiples, so the spread is the spread its own peers actually trade at — not a made-up ±%. A <b>confidence</b> label (high / medium / low / none) counts the traded peers behind the multiple; “none” means the category has no traded peer and the global median was used.</p>' +
+    '<p><b>Model self-check (leave-one-out):</b> each of the ' + sc.sample + ' already-traded protocols was priced again as if pre-token, with itself removed from its own peer set. Median estimate lands at ' + sc.median_ratio.toFixed(2) + '× the real market cap — centred, not systematically high or low — with a median absolute error of ' + sc.median_ape_pct.toFixed(0) + '% and ' + sc.within_2x_pct.toFixed(0) + '% of estimates within 2×. Category multiples are a ranking tool with wide error bars; that is exactly why the range and confidence are printed on every row. (Size-matching the peer set was tested against this check and scored worse, so it is not used.)</p>' +
     '<p>Protocols whose token already trades (' + DATA.live_count + ') and those that record a token with no market cap (' + DATA.token_no_mcap_count + ') are never ranked here — the board is only the ' + DATA.pre_token_count + ' that record no token at all. Snapshot as of ' + esc(DATA.as_of) + '.</p>';
 
   // Filter options come from the board itself.
@@ -88,8 +91,8 @@
         '<td class="num">' + fmt(r.tvl_usd) + '</td>' +
         '<td class="num ' + cls + '">' + pct(r.change_7d) + '</td>' +
         '<td class="num">' + ageText(r.age_days) + '</td>' +
-        '<td class="num">' + r.peer_multiple.toFixed(2) + '×</td>' +
-        '<td class="num implied">' + fmt(r.implied_value_usd) + '</td>' +
+        '<td class="num">' + r.peer_multiple.toFixed(2) + '×<br><span class="conf conf-' + r.confidence + '">' + r.confidence + ' · ' + r.peer_sample + ' peers</span></td>' +
+        '<td class="num implied">' + fmt(r.implied_value_usd) + '<br><span class="range">' + fmt(r.implied_low_usd) + ' – ' + fmt(r.implied_high_usd) + '</span></td>' +
         '<td class="view">Farm plan →</td></tr>';
     }).join('');
     Array.prototype.forEach.call(el('rows').querySelectorAll('tr'), function (tr) {
@@ -104,6 +107,8 @@
     d.classList.remove('hidden');
     var cells = [
       [fmt(r.implied_value_usd), 'implied value (rank #' + r.rank + ')'],
+      [fmt(r.implied_low_usd) + ' – ' + fmt(r.implied_high_usd), 'value range (peer quartiles)'],
+      [r.confidence, 'confidence (' + (r.peer_sample > 0 ? r.peer_sample + ' traded peers' : 'no traded peer, global median') + ')'],
       [fmt(r.tvl_usd), 'TVL in snapshot'],
       [r.peer_multiple.toFixed(3) + '×', 'peer multiple (' + (r.peer_sample > 0 ? r.peer_sample + ' traded peers' : 'global median, no traded peer') + ')'],
       ['×' + r.growth_multiplier.toFixed(2), 'momentum adj. (7d ' + pct(r.change_7d) + ')'],
