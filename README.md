@@ -48,6 +48,28 @@ npx tsx main.ts                         # writes board + dashboard data to /outp
 Open `dashboard/index.html` (or the copy in `/output/dashboard`) to browse
 the results.
 
+## Agent loop (ETHGlobal Day 1, 2026-12-03)
+
+The board is no longer a one-shot snapshot. `agent/run.ts` fetches live
+DefiLlama data, re-prices the 40-protocol watchlist with the unchanged
+v2 model, and logs one decision per protocol:
+
+```sh
+node agent/run.ts   # or: npm run agent
+```
+
+Each run writes `decisions/latest.json`, `decisions/YYYY-MM-DD.md`
+(3 farm · 29 watch · 8 skip on the first run) and
+`dashboard/agent-data.js`, which `dashboard/agent.html` renders — open
+it next to `index.html` for the decision view. Decision gates live in
+`agent/decide.ts`: farm needs implied ≥ $100M on medium/high peer
+confidence with TVL holding; skip is for implied < $10M, no traded
+peer at all, TVL down 30%+ in 7 days, or no TVL reported anymore.
+Fees come from DefiLlama's fee overview when reported, never invented.
+The live snapshot mirrors the sealed one (TVL ≥ $5M floor, full
+watchlist kept); the first live run's self-check (median APE 94%,
+19.7% within 2x) sits next to the sealed snapshot's (92.4%, 24.2%).
+
 ## History
 
 Built in November 2026 as an entry to make.fun's *token-radar-01* bounty
@@ -63,6 +85,8 @@ This repo is being extended during ETHGlobal Agentic Markets along its
 1. **Agent loop** — turn the one-shot snapshot model into an agent that
    re-prices the watchlist from live DefiLlama data on a schedule and keeps
    a decision log (watch / farm / skip, with reasons and confidence).
+   Done 2026-12-03 (Day 1): `agent/run.ts`, `agent/decide.ts`,
+   `decisions/`, `dashboard/agent.html`.
 2. **Uniswap cross-check** — for tokenized EVM protocols, compare the
    model's implied value against live Uniswap market prices and flag
    divergences into the agent's decision log.

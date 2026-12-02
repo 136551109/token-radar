@@ -1,0 +1,1 @@
+{"name":"token-radar","private":true,"scripts":{"agent":"node agent/run.ts"},"type":"module"}
