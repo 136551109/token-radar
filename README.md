@@ -70,6 +70,21 @@ The live snapshot mirrors the sealed one (TVL ≥ $5M floor, full
 watchlist kept); the first live run's self-check (median APE 94%,
 19.7% within 2x) sits next to the sealed snapshot's (92.4%, 24.2%).
 
+**Day 2 — Uniswap cross-check** (`agent/crosscheck.ts`): for watchlist
+protocols that already have a token, each run also prices the token in
+its deepest Uniswap pool (DexScreener) and compares pool price ×
+circulating supply (CoinGecko — the same basis as the peer market
+caps) with the model's implied value. Deviations beyond ±30% are
+flagged in the decision log with the actual numbers; the flag never
+changes a decision. Token identity is established only via
+DefiLlama's own gecko_id, or — for a CDP — a CoinGecko coin with id =
+slug, exact name match, trading at ~$1 (a stablecoin issuer's own
+coin); anything weaker is skipped rather than guessed. First
+cross-check run: 3 protocols checked, 3 flagged — Doppler Finance
+(XDP, Base pool $0.01286, −33.3%), infiniFi (INFI, Ethereum pool
+$0.05128, −90.7%, dust-thin pool, noted in the log), USDD (Ethereum
+pool $0.9998, +650.3%, with the stablecoin caveat noted in the log).
+
 ## History
 
 Built in November 2026 as an entry to make.fun's *token-radar-01* bounty
@@ -90,6 +105,8 @@ This repo is being extended during ETHGlobal Agentic Markets along its
 2. **Uniswap cross-check** — for tokenized EVM protocols, compare the
    model's implied value against live Uniswap market prices and flag
    divergences into the agent's decision log.
+   Done 2026-12-03 (Day 2): `agent/crosscheck.ts`, run as part of
+   `agent/run.ts` (see the Day 2 note under "Agent loop" above).
 3. **Live deployment** of the dashboard, including the new agent decision
    view.
 

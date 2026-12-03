@@ -19,6 +19,11 @@
 //     24h / 7d fees per protocol, attached as context only. If this
 //     fetch fails the run continues with fees null and says so in the
 //     log — a missing fee number is never invented.
+//   CoinGecko + DexScreener (Day 2, see agent/crosscheck.ts)
+//     For watchlist protocols that already have a token, the model's
+//     implied value is cross-checked against the deepest Uniswap pool
+//     price; deviations beyond ±30% are flagged in the log. The check
+//     is read-only context: it never changes a decision.
 //
 // What it writes (all inside the repo):
 //   decisions/latest.json        machine-readable run record
@@ -33,6 +38,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRadar, MODEL_VERSION, parseSnapshot, type Snapshot, type SnapshotProtocol } from '../lib/model.ts';
 import { decide, type DecisionEntry } from './decide.ts';
+import { crossCheckWatchlist, CROSS_CHECK_THRESHOLD_PCT, type CrossCheckMeta } from './crosscheck.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = join(here, '..');
@@ -55,6 +61,12 @@ function money(n: number): string {
 function pct(v: number | null): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'n/a';
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+}
+
+/** Pool prices are small; keep 4 significant figures so $0.01284 stays exact. */
+function price(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return 'n/a';
+  return `$${Number(v.toPrecision(4))}`;
 }
 
 async function fetchJson(url: string, label: string): Promise<unknown> {
@@ -124,6 +136,7 @@ interface RunMeta {
   fees_coverage: number;
   fees_available: boolean;
   self_check: { sample: number; median_ape_pct: number; within_2x_pct: number; median_ratio: number };
+  cross_check: CrossCheckMeta;
   counts: { farm: number; watch: number; skip: number };
 }
 
@@ -133,7 +146,7 @@ interface RunRecord extends RunMeta {
 
 function renderMarkdown(record: RunRecord): string {
   const lines: string[] = [];
-  const { run_at, as_of, source, model_version, scanned, live_peer_count, fees_coverage, fees_available, self_check, counts } = record;
+  const { run_at, as_of, source, model_version, scanned, live_peer_count, fees_coverage, fees_available, self_check, cross_check, counts } = record;
   lines.push(`# Agent decisions — ${as_of}`);
   lines.push('');
   lines.push(`Run at ${run_at} (Asia/Shanghai). Source: ${source}. Model: ${model_version} (unchanged).`);
@@ -144,6 +157,10 @@ function renderMarkdown(record: RunRecord): string {
       : 'Fees fetch failed this run — all fee fields are n/a, decisions were made on TVL and implied value only.',
   );
   lines.push(`Self-check on the live peer set: median APE ${self_check.median_ape_pct}%, ${self_check.within_2x_pct}% within 2x, median estimate/actual ${self_check.median_ratio} (n=${self_check.sample}).`);
+  lines.push(
+    `Uniswap cross-check: ${cross_check.checked} watchlist token(s) priced against their deepest Uniswap pool, ${cross_check.flagged} flagged beyond ±${CROSS_CHECK_THRESHOLD_PCT}%, ${cross_check.no_pool} tokenised protocol(s) had no readable Uniswap pool` +
+      (cross_check.tier2_enabled ? '.' : '; the CoinGecko id list failed this run, so only DefiLlama-asserted tokens were resolved.'),
+  );
   lines.push('');
   lines.push(`Decisions: **${counts.farm} farm · ${counts.watch} watch · ${counts.skip} skip** out of ${record.watchlist_size}.`);
   lines.push('');
@@ -163,8 +180,43 @@ function renderMarkdown(record: RunRecord): string {
       lines.push('- Previous run: none (first agent run)');
     }
     lines.push(`- Reason: ${d.reason}`);
+    const cc = d.cross_check;
+    if (cc !== null && cc.status === 'ok') {
+      lines.push(
+        `- Uniswap cross-check: ${cc.token_symbol} pool price ${price(cc.pool_price_usd)} (Uniswap, ${cc.chain}, liquidity ${money(cc.pool_liquidity_usd ?? 0)}) x ${(cc.supply ?? 0).toLocaleString('en-US')} ${cc.supply_basis} supply = ${money(cc.pool_implied_mcap_usd ?? 0)} vs model implied ${money(d.implied_value_usd)} (implied price ${price(cc.implied_price_usd)}) — deviation ${pct(cc.deviation_pct)}${cc.flagged ? ` — FLAGGED beyond ±${CROSS_CHECK_THRESHOLD_PCT}%` : ''}`,
+      );
+      if (cc.note !== null) lines.push(`- Cross-check note: ${cc.note}`);
+    }
     lines.push('');
   });
+
+  const checked = record.decisions.filter((d) => d.cross_check !== null);
+  if (checked.length > 0) {
+    lines.push('## Uniswap cross-check — all records');
+    lines.push('');
+    lines.push(
+      `Method: token identity from DefiLlama's gecko_id, or — for a CDP only — a CoinGecko coin whose id equals the protocol slug, whose name matches exactly, and which trades at ~$1 (a stablecoin issuer's own coin, which DefiLlama does not attach to CDP entries). Price from the deepest Uniswap pair (DexScreener) for the token's EVM contract; supply from CoinGecko on a circulating basis unless only total supply is reported. Deviation = (pool-implied market cap - model implied) / model implied. The ${CROSS_CHECK_THRESHOLD_PCT}% flag never changes a decision.`,
+    );
+    lines.push('');
+    const oks = checked
+      .filter((d) => d.cross_check!.status === 'ok')
+      .sort((a, b) => Math.abs(b.cross_check!.deviation_pct ?? 0) - Math.abs(a.cross_check!.deviation_pct ?? 0));
+    for (const d of oks) {
+      const cc = d.cross_check!;
+      lines.push(
+        `- **${d.name} (${cc.token_symbol})** — pool ${price(cc.pool_price_usd)} on Uniswap/${cc.chain} (pair ${cc.pair_address}, liquidity ${money(cc.pool_liquidity_usd ?? 0)}); pool-implied ${money(cc.pool_implied_mcap_usd ?? 0)} vs model implied ${money(d.implied_value_usd)}; deviation ${pct(cc.deviation_pct)}${cc.flagged ? ' — FLAGGED' : ''}.${cc.note !== null ? ` ${cc.note}` : ''}`,
+      );
+    }
+    for (const d of checked.filter((x) => x.cross_check!.status !== 'ok')) {
+      const cc = d.cross_check!;
+      lines.push(
+        cc.status === 'no_uniswap_pool'
+          ? `- **${d.name} (${cc.token_symbol})** — tokenised, but no readable Uniswap pool this run.${cc.note !== null ? ` ${cc.note}` : ''}`
+          : `- **${d.name} (${cc.token_symbol})** — cross-check error: ${cc.error ?? 'unknown'}`,
+      );
+    }
+    lines.push('');
+  }
   return lines.join('\n');
 }
 
@@ -250,6 +302,24 @@ async function main(): Promise<void> {
   });
   decisions.sort((a, b) => b.implied_value_usd - a.implied_value_usd);
 
+  // Day 2: Uniswap cross-check. Runs after pricing/deciding, fills in
+  // each entry's cross_check, and appends the flag to the reason of
+  // any entry whose pool-implied value deviates beyond the threshold.
+  // A cross-check failure never fails the run (see crosscheck.ts).
+  const watchProtocols = inScope.filter((p) => watchSet.has(p.slug));
+  const impliedBySlug = new Map(decisions.map((d) => [d.slug, d.implied_value_usd]));
+  const { records: crossRecords, meta: crossMeta } = await crossCheckWatchlist(watchProtocols, impliedBySlug);
+  for (const d of decisions) {
+    const cc = crossRecords.get(d.slug) ?? null;
+    d.cross_check = cc;
+    if (cc !== null && cc.status === 'ok' && cc.flagged) {
+      d.reason +=
+        ` Uniswap cross-check FLAG: the deepest Uniswap pool prices ${cc.token_symbol} at ${price(cc.pool_price_usd)}, ` +
+        `implying ${money(cc.pool_implied_mcap_usd ?? 0)} against the model's ${money(d.implied_value_usd)} implied value — ` +
+        `a deviation of ${pct(cc.deviation_pct)}, beyond the ${CROSS_CHECK_THRESHOLD_PCT}% flag threshold.`;
+    }
+  }
+
   const livePeerCount = inScope.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0).length;
   const counts = {
     farm: decisions.filter((d) => d.decision === 'farm').length,
@@ -268,6 +338,7 @@ async function main(): Promise<void> {
     fees_coverage: decisions.filter((d) => d.fees_24h_usd !== null || d.fees_7d_usd !== null).length,
     fees_available: feesAvailable,
     self_check: data.self_check,
+    cross_check: crossMeta,
     counts,
     decisions,
   };
@@ -282,7 +353,7 @@ async function main(): Promise<void> {
   );
 
   process.stdout.write(
-    `agent: ${date} — fetched ${fetched}, in scope ${inScope.length}, watchlist ${decisions.length} decided: ${counts.farm} farm, ${counts.watch} watch, ${counts.skip} skip; fees on ${record.fees_coverage}/${decisions.length}; log decisions/${date}.md\n`,
+    `agent: ${date} — fetched ${fetched}, in scope ${inScope.length}, watchlist ${decisions.length} decided: ${counts.farm} farm, ${counts.watch} watch, ${counts.skip} skip; fees on ${record.fees_coverage}/${decisions.length}; uniswap cross-checks ${crossMeta.checked} ok, ${crossMeta.flagged} flagged; log decisions/${date}.md\n`,
   );
 }
 

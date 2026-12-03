@@ -28,6 +28,7 @@
 // watchlist, and a missing fee number must not become a fake signal.
 
 import type { BoardRow } from '../lib/model.ts';
+import type { CrossCheckRecord } from './crosscheck.ts';
 
 export type Decision = 'farm' | 'watch' | 'skip';
 
@@ -53,6 +54,9 @@ export interface DecisionEntry {
   confidence: string;
   decision: Decision;
   reason: string;
+  /** Uniswap cross-check (Day 2). decide() is pure and always leaves
+   *  this null; run.ts fills it in after the live pool fetch. */
+  cross_check: CrossCheckRecord | null;
   prev_decision: Decision | null;
   prev_implied_value_usd: number | null;
   implied_change_pct: number | null;
@@ -148,6 +152,7 @@ export function decide(
     confidence: row.confidence,
     decision,
     reason: `${why} ${base}.`,
+    cross_check: null,
     prev_decision: prev?.decision ?? null,
     prev_implied_value_usd: prevImplied,
     implied_change_pct: impliedChangePct,
