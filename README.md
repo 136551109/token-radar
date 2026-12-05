@@ -109,6 +109,9 @@ This repo is being extended during ETHGlobal Agentic Markets along its
    `agent/run.ts` (see the Day 2 note under "Agent loop" above).
 3. **Live deployment** of the dashboard, including the new agent decision
    view.
+   Done 2026-12-05 (Day 3): live at
+   https://136551109.github.io/token-radar/ (GitHub Pages, `gh-pages`
+   branch). Demo video (2:51, 1280p, narrated): `demo/token-radar-demo.mp4`.
 
 ## License
 
