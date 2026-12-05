@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — agent decisions</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark">◉</div>
+    <div>
+      <h1>Agent decisions</h1>
+      <p class="sub">The agent re-prices the watchlist from live DefiLlama data and logs one decision per protocol — farm, watch or skip — with the reason.</p>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<section class="model" id="meta"></section>
+
+<main>
+  <table id="board">
+    <thead><tr>
+      <th>Decision</th><th>Protocol</th><th class="num">Implied value (range)</th>
+      <th class="num">TVL</th><th class="num">7d</th><th class="num">24h fees</th>
+      <th>Confidence</th><th class="num">Since last run</th><th>Reason</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<footer>
+  <p><a href="index.html">← Back to the board</a> · Decisions come from the unchanged peer-multiple model (lib/model.ts) plus the fixed gates in agent/decide.ts. Implied value is the model's own claim, not a prediction that a token will launch. Runs fully offline once generated: everything on this page is in agent-data.js.</p>
+</footer>
+
+<script src="agent-data.js"></script>
+<script src="agent.js"></script>
+</body>
+</html>
